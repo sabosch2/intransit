@@ -65,6 +65,21 @@ function initTripMap(elementId, options) {
     iconAnchor: [6, 6]
   });
 
+  // Decode a Google encoded polyline (precision 5) into [lat, lng] pairs.
+  function decodePolyline(str) {
+    var i = 0, lat = 0, lng = 0, out = [];
+    while (i < str.length) {
+      for (var k = 0; k < 2; k++) {
+        var b, shift = 0, result = 0;
+        do { b = str.charCodeAt(i++) - 63; result |= (b & 31) << shift; shift += 5; } while (b >= 32);
+        var d = (result & 1) ? ~(result >> 1) : (result >> 1);
+        if (k === 0) lat += d; else lng += d;
+      }
+      out.push([lat / 1e5, lng / 1e5]);
+    }
+    return out;
+  }
+
   function esc(s) {
     return String(s).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
@@ -112,14 +127,35 @@ function initTripMap(elementId, options) {
     }
   });
 
-  if (points.length > 1) {
-    L.polyline(points, { color: accent, weight: 3, opacity: 0.85, dashArray: '1 7', lineCap: 'round' }).addTo(map);
-  }
+  // Road routes (route-data.js): a solid line along the roads we drove.
+  var routes = window.TRIP_ROUTES || {};
+  var framed = points.slice();
+  Object.keys(routes).forEach(function (leg) {
+    var line = decodePolyline(routes[leg]);
+    framed = framed.concat(line);
+    L.polyline(line, { color: accent, weight: 3, opacity: 0.9, lineJoin: 'round' }).addTo(map);
+  });
 
-  // Frame every stop. Close-together stops stay at a regional zoom so the
-  // pins don't overlap; the view widens on its own as the route grows.
-  if (points.length) {
-    map.fitBounds(L.latLngBounds(points), { padding: [60, 60], maxZoom: 6 });
+  // Dotted line from stop to stop, except into a stop whose leg has a road route.
+  function dotted(run) {
+    if (run.length > 1) {
+      L.polyline(run, { color: accent, weight: 3, opacity: 0.85, dashArray: '1 7', lineCap: 'round' }).addTo(map);
+    }
+  }
+  var run = [];
+  stops.forEach(function (s, i) {
+    if (i > 0 && s.leg && routes[s.leg]) {
+      dotted(run);
+      run = [];
+    }
+    run.push([s.lat, s.lng]);
+  });
+  dotted(run);
+
+  // Frame every stop and route. Close-together stops stay at a regional zoom so
+  // the pins don't overlap; the view widens on its own as the route grows.
+  if (framed.length) {
+    map.fitBounds(L.latLngBounds(framed), { padding: [60, 60], maxZoom: 6 });
   } else {
     map.fitBounds([[24.5, -125], [49.5, -66.5]]);
   }

@@ -740,6 +740,8 @@ em { font-style: italic; }
   color: var(--color-text-muted);
 }
 .map-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.map-legend { flex-wrap: wrap; row-gap: 0.25rem; max-width: calc(100% - 1.5rem); }
+.legend-line { display: inline-block; width: 18px; height: 3px; border-radius: 2px; background: var(--color-accent); }
 
 .legend-dot,
 .trip-marker--post span {
